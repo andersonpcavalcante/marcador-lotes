@@ -802,7 +802,7 @@ var leafletRotate=(()=>{var B=Object.defineProperty;var S=Object.getOwnPropertyD
 <script>
 (function () {
   "use strict";
-  var VERSAO = "1.19";
+  var VERSAO = "1.20";
   document.getElementById("ver").textContent = "v" + VERSAO;
 
   /* ---------- utilidades ---------- */
@@ -899,9 +899,10 @@ var leafletRotate=(()=>{var B=Object.defineProperty;var S=Object.getOwnPropertyD
     dados.lotes.forEach(function (lt, k) {
       lt.id = k;
       var c = centro(lt.g); lt.lat = c.lat; lt.lon = c.lon;
+      var x0 = 999, x1 = -999, y0 = 999, y1 = -999; lt.g.forEach(function (p) { if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; }); lt.bb = [x0, y0, x1, y1];
       var ll = lt.g.map(function (p) { return [p[1], p[0]]; });
       var pol = L.polygon(ll, Object.assign({ renderer: render, interactive: !!(lt.i || lt.n) }, estilo(lt)));
-      if (lt.i || lt.n) pol.on("click", function () { abrirLote(lt); });
+      if (lt.i || lt.n) pol.on("click", function () { toqueLote = Date.now(); abrirLote(lt); });
       lt.pol = pol; pol.addTo(camLotes); bounds.extend(pol.getBounds());
       LOTES.push(lt);
     });
@@ -957,6 +958,35 @@ var leafletRotate=(()=>{var B=Object.defineProperty;var S=Object.getOwnPropertyD
 
   /* ---------- popup do lote ---------- */
   var selec = null, popAtual = null;
+  /* v1.20: se o desenho do mapa ainda não acompanhou o giro/movimento, acha o lote pelo ponto tocado */
+  var toqueLote = 0;
+  function dentro(x, y, g) {
+    var d = false;
+    for (var i = 0, j = g.length - 1; i < g.length; j = i++) {
+      var xi = g[i][0], yi = g[i][1], xj = g[j][0], yj = g[j][1];
+      if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) d = !d;
+    }
+    return d;
+  }
+  mapa.on("click", function (e) {
+    setTimeout(function () {
+      if (Date.now() - toqueLote < 400) return;
+      if (popAtual && popAtual.isOpen()) return;
+      var x = e.latlng.lng, y = e.latlng.lat, achou = null;
+      for (var k = 0; k < LOTES.length; k++) {
+        var lt = LOTES[k]; if (!(lt.i || lt.n) || !lt.bb) continue;
+        if (x < lt.bb[0] || x > lt.bb[2] || y < lt.bb[1] || y > lt.bb[3]) continue;
+        if (dentro(x, y, lt.g)) { achou = lt; if (lt.i) break; }
+      }
+      if (achou) { abrirLote(achou); return; }
+      if (mostrarForaQ && CAMADA && CAMADA.foraq) {
+        CAMADA.foraq.some(function (q) {
+          if (q.t === "quadra" && q.g.some(function (r) { return dentro(x, y, r); })) { abrirQuadraFora(q); return true; }
+          if (q.t === "aprox" && mapa.distance(e.latlng, L.latLng(q.p[0], q.p[1])) < 60) { abrirQuadraFora(q); return true; }
+        });
+      }
+    }, 30);
+  });
   function rotuloInsc(lt) { return lt.i || "não consta no cadastro"; }
   function htmlLote(lt) {
     var m = marcados[lt.id], h = '<div class="pop">';
@@ -989,6 +1019,7 @@ var leafletRotate=(()=>{var B=Object.defineProperty;var S=Object.getOwnPropertyD
     return h;
   }
   function abrirLote(lt) {
+    toqueLote = Date.now();
     if (popAtual && popAtual.isOpen() && selec === lt) return;
     var p = L.popup({ autoPanPaddingTopLeft: [10, 60] }).setLatLng([lt.lat, lt.lon]).setContent(htmlLote(lt));
     p.openOn(mapa);
@@ -1087,6 +1118,7 @@ var leafletRotate=(()=>{var B=Object.defineProperty;var S=Object.getOwnPropertyD
     FORA[id] = lt; return lt;
   }
   function abrirQuadraFora(e) {
+    toqueLote = Date.now();
     FQ_ATUAL = e;
     var F = ((CAMADA && CAMADA.faltam) || []).filter(function (f) { return f[2] === e.q; })
       .sort(function (a, b) { var x = endOrd(a[1]), y = endOrd(b[1]); return x < y ? -1 : x > y ? 1 : 0; });
@@ -1130,7 +1162,7 @@ var leafletRotate=(()=>{var B=Object.defineProperty;var S=Object.getOwnPropertyD
         gpsCirc = L.circle(ll, { radius: gps.acc, color: "#1e88e5", weight: 1, fillOpacity: 0.1, interactive: false }).addTo(mapa);
         gpsMk = L.circleMarker(ll, { radius: 8, color: "#fff", weight: 3, fillColor: "#1e88e5", fillOpacity: 1, interactive: false }).addTo(mapa);
       } else { gpsMk.setLatLng(ll); gpsCirc.setLatLng(ll).setRadius(gps.acc); }
-      if (seguir) mapa.setView(ll, Math.max(mapa.getZoom(), 18));
+      if (seguir && !mapaPausado()) mapa.setView(ll, Math.max(mapa.getZoom(), 18));
     }, function (e) { avisar("GPS: " + (e.code === 1 ? "permissão negada." : "sem sinal."), true); }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
   }
   $("b-gps").onclick = function () {
@@ -1145,8 +1177,23 @@ var leafletRotate=(()=>{var B=Object.defineProperty;var S=Object.getOwnPropertyD
      Em movimento (> 7 km/h) usa a direção do GPS; parado ou a pé, a bússola do celular. */
   var giro = false, rumo = null, ultBussola = 0, evOri = ("ondeviceorientationabsolute" in window) ? "deviceorientationabsolute" : "deviceorientation";
   function angTela() { try { return (screen.orientation && screen.orientation.angle) || window.orientation || 0; } catch (e) { return 0; } }
+  var pausaMapa = 0, dedos = 0;
+  (function () {
+    var el = mapa.getContainer();
+    function marca(e) { dedos = (e.touches && e.touches.length) || 0; pausaMapa = Date.now(); }
+    el.addEventListener("touchstart", marca, { passive: true, capture: true });
+    el.addEventListener("touchend", marca, { passive: true, capture: true });
+    el.addEventListener("touchcancel", marca, { passive: true, capture: true });
+    el.addEventListener("pointerdown", function () { pausaMapa = Date.now(); }, true);
+    el.addEventListener("pointerup", function () { pausaMapa = Date.now(); }, true);
+  })();
+  function mapaPausado() {
+    return dedos > 0 || Date.now() - pausaMapa < 2000 || (popAtual && popAtual.isOpen()) ||
+      [].some.call(document.querySelectorAll(".cx"), function (c) { return c.style.display === "block"; });
+  }
   function aplicarRumo(h, forte) {
     if (!giro || !isFinite(h)) return;
+    if (mapaPausado()) return;
     h = ((h % 360) + 360) % 360;
     if (rumo == null) rumo = h;
     else { var d = ((h - rumo + 540) % 360) - 180; rumo = (rumo + d * (forte ? 0.6 : 0.25) + 360) % 360; }
