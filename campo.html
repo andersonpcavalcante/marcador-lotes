@@ -787,7 +787,8 @@ var leafletRotate=(()=>{var B=Object.defineProperty;var S=Object.getOwnPropertyD
     <span style="border-color:#8e24aa;background:#ce93d8;border-style:dashed"></span>Quadra com lotes do cadastro fora do desenho (Q nº · qtd): toque para marcar<br>
     <span style="border-color:#fff;background:#ef6c00;border-radius:50%"></span>Lote sujo a identificar (sem inscrição)<br>
     <span style="border-color:#bdbdbd;border-style:dashed"></span>Área não cadastrada (sem quadra/lote): não se marca<br>
-    <span style="border-color:#c62828;background:#ef9a9a"></span>Marcado como SUJO
+    <span style="border-color:#c62828;background:#ef9a9a"></span>Marcado como SUJO<br>
+    <span style="border-color:#37474f;background:#ef9a9a;border-style:dashed"></span>Imóvel público marcado (só estatística)
   </p>
   <p id="m-info" style="font-size:12px;color:#555"></p>
   <p class="cred">Desenvolvido por Anderson Paulino Cavalcante, Fiscal Tributário, Departamento de Fiscalização. Só consulta: nada é enviado a sistema algum. Licença MIT © 2026.</p>
@@ -801,7 +802,7 @@ var leafletRotate=(()=>{var B=Object.defineProperty;var S=Object.getOwnPropertyD
 <script>
 (function () {
   "use strict";
-  var VERSAO = "1.18";
+  var VERSAO = "1.19";
   document.getElementById("ver").textContent = "v" + VERSAO;
 
   /* ---------- utilidades ---------- */
@@ -872,6 +873,7 @@ var leafletRotate=(()=>{var B=Object.defineProperty;var S=Object.getOwnPropertyD
 
   function estilo(lt) {
     var m = marcados[lt.id];
+    if (m && lt.pb) return { color: "#37474f", weight: 2.5, fillColor: "#ef9a9a", fillOpacity: 0.6, dashArray: "5 3" };
     if (m) return { color: "#c62828", weight: 2.5, fillColor: "#ef5350", fillOpacity: 0.45, dashArray: null };
     if (lt.pb) return { color: "#546e7a", weight: 1, fillColor: "#90a4ae", fillOpacity: 0.45, dashArray: null };
     if (lt.i) return { color: "#1565c0", weight: 1.3, fillColor: "#1565c0", fillOpacity: 0.04, dashArray: null };
@@ -1018,7 +1020,8 @@ var leafletRotate=(()=>{var B=Object.defineProperty;var S=Object.getOwnPropertyD
       else { var c0 = mapa.getCenter(); lt.lat = c0.lat; lt.lon = c0.lng; }
     }
     marcados[lt.id] = { pb: lt.pb || "", ep: lt.ep || "", u: lt.u ? 1 : 0, f: lt.f ? 1 : 0, a: lt.a ? 1 : 0, i: lt.i || "", c: lt.c ? 1 : 0, q: lt.q || "", l: lt.l || "", e: lt.e || "", lat: +lt.lat.toFixed(6), lon: +lt.lon.toFixed(6), dt: dataHora(), fotos: 0, gps: gpsAtual() };
-    lsSet("mc-marcados", marcados); contar(); desenharFora(); avisar(lt.f ? "Marcado. Se precisar, arraste a bolinha para cima do lote." : "Marcado como SUJO.");
+    lsSet("mc-marcados", marcados); contar(); desenharFora(); if (lt.pb) avisar("Imóvel público (" + lt.pb + "): marcado só para estatística. Não será autuado.", true);
+    else avisar(lt.f ? "Marcado. Se precisar, arraste a bolinha para cima do lote." : "Marcado como SUJO.");
   }
   /* lotes do cadastro fora do desenho (v1.5) */
   function loteFora(insc, end, q) {
