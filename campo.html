@@ -800,7 +800,7 @@ var leafletRotate=(()=>{var B=Object.defineProperty;var S=Object.getOwnPropertyD
 <script>
 (function () {
   "use strict";
-  var VERSAO = "1.15";
+  var VERSAO = "1.16";
   document.getElementById("ver").textContent = "v" + VERSAO;
 
   /* ---------- utilidades ---------- */
@@ -959,7 +959,7 @@ var leafletRotate=(()=>{var B=Object.defineProperty;var S=Object.getOwnPropertyD
     if (lt.u) {
       h += "<div><b>Quadra " + lt.q + "</b> · lote sujo a identificar</div>";
       h += '<div class="aviso">Sem inscrição: o setor identifica o lote pelo cadastro antes da OS.</div>';
-      if (m) h += '<div style="color:#c62828;font-weight:600">SUJO · ' + esc(m.dt) + "</div>";
+      if (m) h += '<div style="color:#c62828;font-weight:600">SUJO · ' + esc(m.dt) + '</div><div class="aviso">Arraste a bolinha para cima do lote, se precisar.</div>';
       h += '<div class="bt">' + (m ? '<button data-a="desm">Desmarcar</button>' : '<button class="ver" data-a="marcar">Marcar SUJO</button>') + '<button data-a="gm">🌎</button></div></div>';
       return h;
     }
@@ -972,7 +972,7 @@ var leafletRotate=(()=>{var B=Object.defineProperty;var S=Object.getOwnPropertyD
       return h;
     }
     if (lt.f && !m) h += '<div class="aviso">Lote do cadastro que não está no desenho. Ao marcar, grava a posição do GPS: pare em frente ao lote.</div>';
-    if (lt.f && m) h += '<div class="aviso">Posição gravada pelo GPS na marcação.</div>';
+    if (lt.f && m) h += '<div class="aviso">' + (m.aj ? "Posição ajustada no mapa." : "Posição gravada pelo GPS.") + ' Para acertar, arraste a bolinha para cima do lote.</div>';
     if (lt.a) h += '<div class="aviso">Divisão aproximada: no desenho este lote estava junto com o vizinho. Confira no local.</div>';
     h += '<div style="font-size:12px;color:#555">' + lt.lat.toFixed(6) + ", " + lt.lon.toFixed(6) + "</div>";
     if (m) h += '<div style="color:#c62828;font-weight:600">SUJO · ' + esc(m.dt) + "" + "</div>";
@@ -1013,7 +1013,7 @@ var leafletRotate=(()=>{var B=Object.defineProperty;var S=Object.getOwnPropertyD
       else { var c0 = mapa.getCenter(); lt.lat = c0.lat; lt.lon = c0.lng; }
     }
     marcados[lt.id] = { u: lt.u ? 1 : 0, f: lt.f ? 1 : 0, a: lt.a ? 1 : 0, i: lt.i || "", c: lt.c ? 1 : 0, q: lt.q || "", l: lt.l || "", e: lt.e || "", lat: +lt.lat.toFixed(6), lon: +lt.lon.toFixed(6), dt: dataHora(), fotos: 0, gps: gpsAtual() };
-    lsSet("mc-marcados", marcados); contar(); desenharFora(); avisar("Marcado como SUJO.");
+    lsSet("mc-marcados", marcados); contar(); desenharFora(); avisar(lt.f ? "Marcado. Se precisar, arraste a bolinha para cima do lote." : "Marcado como SUJO.");
   }
   /* lotes do cadastro fora do desenho (v1.5) */
   function loteFora(insc, end, q) {
@@ -1029,7 +1029,13 @@ var leafletRotate=(()=>{var B=Object.defineProperty;var S=Object.getOwnPropertyD
     Object.keys(marcados).forEach(function (k) {
       if (k.indexOf("f:") !== 0 && k.indexOf("u:") !== 0) return;
       var m = marcados[k], lt = k.indexOf("u:") === 0 ? loteU(m.q, k, m) : loteFora(m.i, m.e, m.q); lt.lat = m.lat; lt.lon = m.lon;
-      L.circleMarker([m.lat, m.lon], { radius: 9, color: "#fff", weight: 2, fillColor: m.u ? "#ef6c00" : "#c62828", fillOpacity: 0.9 }).on("click", function () { abrirLote(lt); }).addTo(camFora);
+      L.marker([m.lat, m.lon], { draggable: true, autoPan: true, icon: L.divIcon({ className: "", iconSize: [26, 26], iconAnchor: [13, 13],
+        html: '<div style="width:20px;height:20px;margin:1px;border-radius:50%;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.6);background:' + (m.u ? "#ef6c00" : "#c62828") + '"></div>' }) })
+        .on("dragend", function (ev) {
+          var p = ev.target.getLatLng(), mm = marcados[k]; if (!mm) return;
+          mm.lat = +p.lat.toFixed(6); mm.lon = +p.lng.toFixed(6); mm.aj = 1; lt.lat = mm.lat; lt.lon = mm.lon;
+          lsSet("mc-marcados", marcados); avisar("Posição ajustada.");
+        }).on("click", function () { abrirLote(lt); }).addTo(camFora);
     });
   }
   /* v1.14: quadras com lotes do cadastro fora do desenho, em destaque (roxo) — só para ter uma ideia */
@@ -1252,7 +1258,7 @@ var leafletRotate=(()=>{var B=Object.defineProperty;var S=Object.getOwnPropertyD
     if (!nf) { nf = prompt("Nome do fiscal (sai no relatório):", "") || ""; nf = nf.trim(); lsSet("mc-fiscal", nf); }
     var d = new Date(), z = function (n) { return ("0" + n).slice(-2); };
     var pac = { tipo: "MapaCampoMarcacoes", versao: VERSAO, bairro: (CAMADA && CAMADA.bairro) || "", fiscal: nf, exportado: dataHora(d),
-      itens: L2.map(function (m) { return { i: m.i, q: m.q, l: m.l, e: m.e, lat: m.lat, lon: m.lon, dt: m.dt, f: m.f ? 1 : 0, a: m.a ? 1 : 0, u: m.u ? 1 : 0, gps: m.gps || null }; }) };
+      itens: L2.map(function (m) { return { i: m.i, q: m.q, l: m.l, e: m.e, lat: m.lat, lon: m.lon, dt: m.dt, f: m.f ? 1 : 0, a: m.a ? 1 : 0, u: m.u ? 1 : 0, aj: m.aj ? 1 : 0, gps: m.gps || null }; }) };
     var nome = "Marcacoes_" + ((CAMADA && CAMADA.bairro) || "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^A-Za-z0-9]+/g, "_") + "_" + d.getFullYear() + z(d.getMonth() + 1) + z(d.getDate()) + "_" + z(d.getHours()) + z(d.getMinutes()) + ".json";
     baixar(new Blob([JSON.stringify(pac)], { type: "application/json" }), nome);
     avisar("Marcações exportadas: " + nome);
